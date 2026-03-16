@@ -1,5 +1,4 @@
 <script lang="ts">
-
 export type Character = {
   name: string
   avatar?: string
@@ -29,46 +28,49 @@ function handleEdit(key: string) {
 function handleAdd() {
   onaddcharacter?.()
 }
-
 </script>
 
 <div class="character-list-panel">
-  {#each Object.entries(characterSettings) as [key, char]}
-    <button
-      type="button"
-      class="character-row hoverable"
-      onclick={() => handleEdit(key)}
-    >
-      <div class="avatar-list-circle">
-        {#if char.avatar}
-          <img src={char.avatar} alt={char.name} />
-        {:else}
-          <span>{char.name.slice(0, 1) || "?"}</span>
-        {/if}
-      </div>
 
-      <div style="flex:1; min-width:0;">
-        <div style="font-size:0.9rem; font-weight:600; color:#e0e0ee; text-align:left;">
-          {char.name}
-        </div>
-        <div style="font-size:0.78rem; color:#9ca3af; text-align:left;">
-          <span class="model-dot {getModelColorClass(char.model ?? '')}"></span>
-            {MODEL_LABELS[char.model ?? ''] ?? char.model}
-        </div>
-      </div>
-    </button>
-  {/each}
+{#each Object.entries(characterSettings) as [key, char]}
+<button
+  type="button"
+  class="character-row hoverable"
+  onclick={() => handleEdit(key)}
+>
 
-  <button
-    type="button"
-    class="character-row"
-    onclick={handleAdd}
-    style="justify-content:center; border-bottom:none;"
-  >
-    <span style="font-size:0.9rem; font-weight:600; color:#a5b4fc;">
-      ＋ 新しいキャラクター
-    </span>
-  </button>
+<div class="avatar-list-circle">
+{#if char.avatar}
+<img src={char.avatar} alt={char.name} />
+{:else}
+<span>{char.name?.slice(0,1) ?? "?"}</span>
+{/if}
+</div>
+
+<div style="flex:1; min-width:0;">
+<div style="font-size:0.9rem;font-weight:600;color:#e0e0ee;">
+{char.name ?? key}
+</div>
+
+<div style="font-size:0.78rem;color:#9ca3af;">
+<span class="model-dot {getModelColorClass(char.model ?? '')}">
+{MODEL_LABELS[char.model ?? ''] ?? char.model}
+</span>
+</div>
+</div>
+
+</button>
+{/each}
+
+<button
+ type="button"
+ class="character-row"
+ onclick={handleAdd}
+ style="justify-content:center;border-bottom:none;"
+>
++ 新しいキャラクター
+</button>
+
 </div>
 
 <style>

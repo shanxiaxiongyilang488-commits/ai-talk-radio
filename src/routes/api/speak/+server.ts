@@ -2,14 +2,20 @@ import { ELEVENLABS_API_KEY } from '$env/static/private';
 
 export async function POST({ request }) {
   try {
-    const { text, speaker } = await request.json();
-
-    const voices = {
-      risea: "fUjY9K2nAIwlALOwSiwc",
-      muryi: "KgETZ36CCLD1Cob4xpkv"
+    const { text, speaker } = await request.json() as {
+      text: string;
+      speaker: string;
     };
 
-    const voiceId = voices[speaker] ?? voices.risea;
+    const voices: Record<string, string> = {
+    risea: "NQZUZmZFxoCYFGj4gD2o",
+    muryi: "KgETZ36CCLD1Cob4xpkv",
+    menoa: "hMK7c1GPJmptCzI4bQIu"
+  };
+
+  console.log("speaker received:", speaker)
+
+  const voiceId = voices[speaker] ?? voices.risea;
 
     const response = await fetch(
       `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`,

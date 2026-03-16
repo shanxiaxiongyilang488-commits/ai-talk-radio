@@ -1,4 +1,6 @@
 <script lang="ts">
+
+let audioCtx: AudioContext | null = null
 import { onMount, onDestroy } from 'svelte'
 import CharacterSettingsModal from '$lib/components/CharacterSettingsModal.svelte'
 import CharacterList from '$lib/components/CharacterList.svelte'
@@ -49,11 +51,50 @@ async function fetchPersonas() {
 onMount(() => fetchPersonas())
 
 // ── Voice ──────────────────────────────────────────────────────────────────
+let currentAudio: HTMLAudioElement | null = null
+
 async function speakTurn(speakerKey: string, text: string) {
+
   if (muted) return
-  const char = characterSettings[speakerKey]
-  if (!char) return
-  await speak(char, text)
+
+  try {
+
+    console.log("TTS request:", speakerKey, text)
+
+    const res = await fetch("/api/speak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, speaker: speakerKey })
+    })
+
+    console.log("TTS response:", res.status)
+
+    if (!res.ok) {
+      console.error("TTS failed:", await res.text())
+      return
+    }
+
+    const blob = await res.blob()
+    const arrayBuffer = await blob.arrayBuffer()
+
+    if (!audioCtx) {
+      audioCtx = new AudioContext()
+    }
+
+    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer)
+
+    const source = audioCtx.createBufferSource()
+    source.buffer = audioBuffer
+    source.connect(audioCtx.destination)
+
+    await new Promise<void>((resolve) => {
+      source.onended = () => resolve()
+      source.start(0)
+    })
+
+  } catch (err) {
+    console.error("TTS play error", err)
+  }
 }
 
 onDestroy(() => {
@@ -116,7 +157,8 @@ async function startDiscussion() {
         playingTurnIndex = allTurns.length - 1
         speakingAgent = parsed.speaker
         scrollToBottom()
-        speakTurn(parsed.speaker, parsed.text)
+        playAll()
+        
       }
     }
   } catch (err) {
@@ -129,18 +171,21 @@ async function startDiscussion() {
 
 // ── Playback ───────────────────────────────────────────────────────────────
 async function playAll() {
+  if (isPlaying) return
   if (isPlaying || allTurns.length === 0) return
   isPlaying = true
-  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
+  
 
   for (let i = 0; i < allTurns.length; i++) {
-    if (!isPlaying) break
-    const turn = allTurns[i]
-    playingTurnIndex = i
-    speakingAgent = turn.speaker
-    scrollToTurn(i)
-    await speakTurn(turn.speaker, turn.text)
-  }
+  if (!isPlaying) break
+
+  const turn = allTurns[i]
+  playingTurnIndex = i
+  speakingAgent = turn.speaker
+  scrollToTurn(i)
+
+  await speakTurn(turn.speaker, turn.text)
+}
 
   isPlaying = false
   speakingAgent = null
@@ -151,7 +196,7 @@ function stopPlayback() {
   isPlaying = false
   speakingAgent = null
   playingTurnIndex = null
-  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
+  
 }
 
 async function replayTurn(i: number) {

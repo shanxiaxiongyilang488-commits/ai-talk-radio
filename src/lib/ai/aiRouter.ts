@@ -1,107 +1,44 @@
-import { personas } from "./personas";
-import { chatOpenAI } from "./openai";
+import { runOpenAI } from './openai'
+import { runClaude } from './claude'
+import { runGemini } from './gemini'
 
-type HistoryItem = { speaker: string; text: string };
-
-function buildMessages(
+export async function runAI(
   agent: string,
-  topic: string,
-  history: HistoryItem[],
-  prompt?: string
+  messages: any[],
+  personas: any
 ) {
+  const persona = personas[agent]
 
-  const persona = personas[agent];
-
-  const historyText = history
-    .slice(-8)
-    .map(h => `${h.speaker}: ${h.text}`)
-    .join("\n");
-
-  return [
-    {
-      role: "system",
-      content: persona.system.join("\n")
-    },
-    {
-      role: "system",
-      content: prompt ?? ""
-    },
-    {
-      role: "user",
-      content: `
-テーマ
-${topic}
-
-会話履歴
-${historyText}
-
-相手の意見の「1つのポイント」にだけ反応してください
-・1〜2文で返答
-・長文は禁止
-・会話口調
-`
-    }
-  ] as any;
-}
-
-export async function runAI(params: {
-  agent: string;
-  model?: string;
-  topic: string;
-  history: HistoryItem[];
-  prompt?: string;
-  temperature?: number;
-}) {
-  const provider = process.env.AI_PROVIDER ?? "openai";
-  const modelName = params.model ?? (provider === "openai" ? process.env.OPENAI_MODEL ?? "gpt-4o-mini" : process.env.LOCAL_MODEL);
-
-  const messages = buildMessages(
-  params.agent,
-  params.topic,
-  params.history,
-  params.prompt
-);
-
-  // -------- OpenAI --------
-
-  if(provider === "openai"){
-
-    return {
-              text: await chatOpenAI({
-          apiKey: process.env.OPENAI_API_KEY!,
-          model: modelName,
-          messages
-        })
-    };
-
-
+  if (!persona) {
+    throw new Error("persona not found: " + agent)
   }
 
-  // -------- Local (LM Studio etc) --------
+  const brain = persona.brain
+  const model = persona.model
 
-  if(provider === "local"){
+  console.log("===== AI ROUTER =====")
+  console.log("agent:", agent)
+  console.log("brain:", brain)
+  console.log("model:", model)
 
-    const res = await fetch(
-      `${process.env.LOCAL_BASE_URL}/chat/completions`,
-      {
-        method:"POST",
-        headers:{
-          "Content-Type":"application/json"
-        },
-        body:JSON.stringify({
-          model: modelName,
-          messages
-        })
-      }
-    );
-
-    const data = await res.json();
-
-    return {
-      text:data.choices?.[0]?.message?.content ?? ""
-    };
-
+  if (brain === "openai") {
+    console.log("🔥 USING OPENAI")
+    return await runOpenAI(messages, model)
   }
 
-  throw new Error(`Unknown provider ${provider}`);
+  if (brain === "claude") {
+    console.log("🧠 USING CLAUDE")
+    return await runClaude(messages, model)
+  }
+
+  if (brain === "gemini") {
+    console.log("🌈 USING GEMINI")
+   return await runGemini(agent, messages)
+  }
+
+  if (brain === "local") {
+    return "ローカルAI"
+  }
+
+  throw new Error("unknown brain: " + brain)
 }

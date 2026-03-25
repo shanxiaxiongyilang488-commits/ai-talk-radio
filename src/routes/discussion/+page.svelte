@@ -4,7 +4,6 @@ let audioCtx: AudioContext | null = null
 import { onMount, onDestroy } from 'svelte'
 import CharacterSettingsModal from '$lib/components/CharacterSettingsModal.svelte'
 import CharacterList from '$lib/components/CharacterList.svelte'
-import { speak } from '$lib/voice/voiceEngine'
 import { MODEL_LABELS, BRAIN_LABELS, VOICE_ENGINE_LABELS } from '$lib/types'
 import type { CharacterSettings, Turn } from '$lib/types'
 
@@ -42,60 +41,79 @@ async function fetchPersonas() {
   try {
     const res = await fetch('/api/personas')
     const data = await res.json()
-    characterSettings = data.personas ?? {}
+    const incoming = data.personas ?? {}
+    // 既存の変更を保持しつつ、新規キーのみincomingから取る
+    characterSettings = { ...incoming, ...characterSettings }
+    console.log('[fetchPersonas] merged. keys:', Object.keys(characterSettings))
   } catch (err) {
     console.error('Failed to load personas', err)
   }
 }
 
 onMount(() => fetchPersonas())
-
-// ── Voice ──────────────────────────────────────────────────────────────────
-let currentAudio: HTMLAudioElement | null = null
-
 async function speakTurn(speakerKey: string, text: string) {
-
   if (muted) return
 
   try {
-
     console.log("TTS request:", speakerKey, text)
+
+    const char = characterSettings[speakerKey]
+    const voiceId = char?.voiceId
+    const engine = char?.voiceEngine ?? 'elevenlabs'
+
+    console.log('[speakTurn] speakerKey:', speakerKey)
+    console.log('[speakTurn] engine:', engine, '/ voiceId:', voiceId)
+
+    if (!voiceId) {
+      console.warn("[speakTurn] voiceIdが見つかりません:", speakerKey)
+      return
+    }
 
     const res = await fetch("/api/speak", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, speaker: speakerKey })
+      body: JSON.stringify({ text, voiceId, engine })
     })
 
-    console.log("TTS response:", res.status)
-
     if (!res.ok) {
-      console.error("TTS failed:", await res.text())
+      const errText = await res.text()
+      console.error("TTS error:", errText)
       return
     }
 
     const blob = await res.blob()
-    const arrayBuffer = await blob.arrayBuffer()
+    const url = URL.createObjectURL(blob)
 
-    if (!audioCtx) {
-      audioCtx = new AudioContext()
+    if (currentAudio) {
+      currentAudio.pause()
+      currentAudio = null
     }
 
-    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer)
-
-    const source = audioCtx.createBufferSource()
-    source.buffer = audioBuffer
-    source.connect(audioCtx.destination)
-
     await new Promise<void>((resolve) => {
-      source.onended = () => resolve()
-      source.start(0)
+      currentAudio = new Audio(url)
+      currentAudio.onended = () => {
+        URL.revokeObjectURL(url)
+        currentAudio = null
+        speakingAgent = null
+        resolve()
+      }
+      currentAudio.onerror = () => {
+        URL.revokeObjectURL(url)
+        currentAudio = null
+        speakingAgent = null
+        resolve()
+      }
+      currentAudio.play().catch(() => resolve())
     })
-
   } catch (err) {
-    console.error("TTS play error", err)
+    console.error("speakTurn error:", err)
+    speakingAgent = null
   }
 }
+// ── Voice ──────────────────────────────────────────────────────────────────
+let currentAudio: HTMLAudioElement | null = null
+
+
 
 onDestroy(() => {
   if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
@@ -112,12 +130,17 @@ async function startDiscussion() {
   errorMsg = ''
 
   try {
-    const res = await fetch('/api/discuss', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic, turnCount, prompt }),
-    })
-
+  const res = await fetch('/api/discuss', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+    topic,
+    turnCount,
+    prompt,
+    agent: selectedAgent || 'risea',
+    systemPrompt: prompt
+  }),
+  });
     if (!res.ok || !res.body) {
       errorMsg = `APIエラー: ${res.status}`
       isGenerating = false
@@ -442,13 +465,17 @@ function getModelColorClass(_model?: string) { return '' }
     voiceEngine={selectedAgent ? (characterSettings[selectedAgent]?.voiceEngine ?? 'browserTTS') : 'browserTTS'}
     voiceId={selectedAgent ? (characterSettings[selectedAgent]?.voiceId ?? '') : ''}
     systemPrompt={selectedAgent ? (characterSettings[selectedAgent]?.systemPrompt ?? '') : ''}
-    onsave={async (data) => {
-      await fetch('/api/personas', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: selectedAgent, config: data }),
-      })
-      await fetchPersonas()
+    onsave={(data) => {
+      if (selectedAgent) {
+        const key = selectedAgent
+        characterSettings = {
+          ...characterSettings,
+          [key]: { ...characterSettings[key], ...data }
+        }
+        console.log('[onsave] key:', key)
+        console.log('[onsave] voiceEngine:', characterSettings[key]?.voiceEngine)
+        console.log('[onsave] voiceId:', characterSettings[key]?.voiceId)
+      }
     }}
     onclose={() => {
       showAgentSettings = false

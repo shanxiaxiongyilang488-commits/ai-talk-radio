@@ -1,14 +1,18 @@
-export type BrainEngine = 'openai' | 'claude' | 'qwen'
+export type BrainEngine = 'openai' | 'claude' | 'gemini' | 'qwen'
 
 export type VoiceEngine = 'elevenlabs' | 'voicevox' | 'browserTTS' | 'qwenTTS'
 
+
+
 export type Character = {
+  id: string 
   name: string
   avatar?: string
   brain: BrainEngine
   voiceEngine: VoiceEngine
   voiceId: string
   systemPrompt: string
+  tts?: "voicevox" | "elevenlabs"
 }
 
 export type CharacterSettings = Record<string, Character>
@@ -21,6 +25,7 @@ export type Turn = {
 export const BRAIN_LABELS: Record<BrainEngine, string> = {
   openai: 'OpenAI',
   claude: 'Claude',
+  gemini: 'Gemini',
   qwen: 'Qwen',
 }
 
@@ -40,3 +45,4 @@ export const MODEL_LABELS: Record<string, string> = {
   'gpt-4o': 'GPT-4o',
   gemini: 'Gemini',
 }
+
